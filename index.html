@@ -42,6 +42,7 @@ header {
   color:white;
   text-align:center;
   padding:20px;
+  position:relative;
 }
 
 header h1 {margin:0;font-size:27px}
@@ -68,6 +69,48 @@ header small {display:block;margin-top:5px;opacity:.8}
 }
 
 .header-links a:hover {opacity:.7}
+
+.header-version {
+  position:absolute;
+  top:8px;
+  right:12px;
+  padding:4px 7px;
+  border-radius:5px;
+  border:0;
+  background:transparent;
+  color:white;
+  font-size:11px;
+  opacity:.75;
+  cursor:pointer;
+  font-weight:400;
+}
+
+.header-version:hover {background:#ffffff22;opacity:1}
+
+.hidden-menu {
+  position:fixed;
+  inset:0;
+  z-index:1000;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+  background:#0008;
+}
+
+.hidden-menu-card {
+  width:min(360px,100%);
+  padding:22px;
+  border-radius:16px;
+  background:white;
+  box-shadow:0 8px 35px #0004;
+}
+
+.hidden-menu-card p {
+  color:var(--muted);
+  font-size:13px;
+  line-height:1.5;
+}
 
 main {
   width:min(950px,100%);
@@ -208,6 +251,12 @@ select {
   margin-top:10px;
 }
 
+.history-entry {
+  display:flex;
+  align-items:stretch;
+  gap:7px;
+}
+
 .history-item {
   display:flex;
   align-items:center;
@@ -219,14 +268,44 @@ select {
   border:1px solid var(--border);
   width:100%;
   padding:12px;
+  min-width:0;
 }
 
 .history-item.active {border:2px solid var(--blue)}
+
+.history-main {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
 
 .history-item small {
   display:block;
   color:var(--muted);
   font-weight:400;
+}
+
+.history-actions {
+  display:flex;
+  gap:5px;
+  flex:0 0 auto;
+}
+
+.history-action {
+  min-width:39px;
+  padding:8px 10px;
+  font-size:15px;
+}
+
+.history-rename {
+  border:1px solid var(--border);
+  background:white;
+  color:var(--navy);
+}
+
+.history-delete {
+  border:1px solid #e8c1c1;
+  background:var(--red-bg);
+  color:var(--red);
 }
 
 .history-item .count {
@@ -487,6 +566,8 @@ footer {
     gap:9px 13px;
     font-size:12px;
   }
+  .history-actions {flex-direction:column}
+  .history-action {min-width:35px;padding:7px}
 }
 </style>
 </head>
@@ -504,7 +585,23 @@ footer {
     <a href="https://github.com/maekdev/VTrain2k"
        target="_blank" rel="noopener noreferrer">Quellcode &amp; Projekt</a>
   </div>
+  <button class="header-version" id="versionButton" type="button"
+    title="Verstecktes Menü" aria-label="App-Menü öffnen">v3</button>
 </header>
+
+<div id="hiddenMenu" class="hidden hidden-menu" role="dialog"
+  aria-modal="true" aria-labelledby="hiddenMenuTitle">
+  <div class="hidden-menu-card">
+    <h2 id="hiddenMenuTitle" style="margin-top:0">VTrain2k – Menü</h2>
+    <p>Version <span id="menuVersion">v3</span></p>
+    <button id="updateAppBtn" type="button" style="width:100%">
+      Update suchen und herunterladen
+    </button>
+    <p id="updateStatus" role="status" aria-live="polite"></p>
+    <button class="secondary" id="closeHiddenMenu" type="button"
+      style="width:100%">Schließen</button>
+  </div>
+</div>
 
 <main>
 
@@ -682,7 +779,7 @@ Wichtig: Jede Einheit muss unabhängig als TXT-Datei verwendbar sein. Gib die vo
     </div>
 
     <div>
-      <label for="attempts">Versuche pro Vokabel</label>
+      <label for="attempts">Versuche pro Abfrage</label>
       <select id="attempts">
         <option value="1">1 Versuch</option>
         <option value="2">2 Versuche</option>
@@ -824,6 +921,7 @@ let queue = [];
 let current = null;
 let promptNow = null;
 let currentAttempts = 0;
+let currentHadError = false;
 let maxAttempts = 1;
 let mode = "typing";
 
@@ -981,6 +1079,9 @@ function renderHistory() {
   }
 
   library.forEach(deck => {
+    const entry = document.createElement("div");
+    entry.className = "history-entry";
+
     const button = document.createElement("button");
 
     button.className = "history-item" +
@@ -989,6 +1090,7 @@ function renderHistory() {
     button.type = "button";
 
     const left = document.createElement("span");
+    left.className = "history-main";
 
     const title = document.createElement("strong");
     title.textContent = deck.name;
@@ -1011,8 +1113,75 @@ function renderHistory() {
       selectDeck(deck.id);
     });
 
-    container.appendChild(button);
+    const actions = document.createElement("div");
+    actions.className = "history-actions";
+
+    const renameButton = document.createElement("button");
+    renameButton.type = "button";
+    renameButton.className = "history-action history-rename";
+    renameButton.textContent = "✎";
+    renameButton.title = "Umbenennen";
+    renameButton.setAttribute("aria-label","Liste umbenennen");
+    renameButton.addEventListener("click",() => renameDeck(deck.id));
+
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.className = "history-action history-delete";
+    deleteButton.textContent = "×";
+    deleteButton.title = "Liste löschen";
+    deleteButton.setAttribute("aria-label","Liste löschen");
+    deleteButton.addEventListener("click",() => deleteDeck(deck.id));
+
+    actions.append(renameButton,deleteButton);
+    entry.append(button,actions);
+    container.appendChild(entry);
   });
+}
+
+function renameDeck(id) {
+  const deck = library.find(item => item.id === id);
+  if (!deck) return;
+
+  const name = prompt("Neuen Namen für diese Liste eingeben:",deck.name);
+  if (name === null) return;
+
+  const trimmedName = name.trim();
+  if (!trimmedName) {
+    alert("Der Name darf nicht leer sein.");
+    return;
+  }
+
+  deck.name = trimmedName;
+  deck.updated = timestamp();
+  saveLibrary();
+  renderHistory();
+  renderChart();
+}
+
+function deleteDeck(id) {
+  const deck = library.find(item => item.id === id);
+  if (!deck) return;
+
+  if (!confirm("Die Liste „" + deck.name + "“ wirklich löschen?")) return;
+
+  library = library.filter(item => item.id !== id);
+  saveLibrary();
+  if (currentDeckId === id) {
+    const nextDeck = library[0];
+    if (nextDeck) {
+      selectDeck(nextDeck.id);
+    } else {
+      currentDeckId = null;
+      vocab = [];
+      $("vocabText").value = "";
+      updateListStatus();
+      renderHistory();
+      renderChart();
+    }
+  } else {
+    renderHistory();
+    renderChart();
+  }
 }
 
 function updateListStatus() {
@@ -1034,11 +1203,11 @@ $("loadTextBtn").addEventListener("click",() => {
 
 /* TXT-DATEI SPEICHERN */
 
-function downloadTextFile() {
+async function saveTextFile() {
   const text = $("vocabText").value;
 
-  if (!parseVocab(text).length) {
-    alert("Es gibt keine gültigen Vokabeln zum Speichern.");
+  if (!text.trim()) {
+    alert("Das Textfeld ist leer.");
     return;
   }
 
@@ -1056,14 +1225,34 @@ function downloadTextFile() {
     filename += ".txt";
   }
 
-  const blob = new Blob(
+  const content = new Blob(
     ["\uFEFF",text],
     {type:"text/plain;charset=utf-8"}
   );
 
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
+  if (typeof window.showSaveFilePicker === "function") {
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName:filename,
+        types:[{
+          description:"Textdatei",
+          accept:{"text/plain":[".txt"]}
+        }]
+      });
+      const writable = await handle.createWritable();
+      await writable.write(content);
+      await writable.close();
+      $("listStatus").textContent = "TXT-Datei wurde gespeichert.";
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      alert("Die TXT-Datei konnte nicht gespeichert werden: " + error.message);
+      return;
+    }
+  }
 
+  const url = URL.createObjectURL(content);
+  const link = document.createElement("a");
   link.href = url;
   link.download = filename;
 
@@ -1074,12 +1263,13 @@ function downloadTextFile() {
   setTimeout(() => URL.revokeObjectURL(url),1000);
 
   $("listStatus").textContent =
-    "TXT-Datei wurde zum Speichern vorbereitet.";
+    "Der Speicherdialog wird von diesem Browser nicht unterstützt. " +
+    "Die TXT-Datei wurde heruntergeladen.";
 }
 
 $("downloadTextBtn").addEventListener(
   "click",
-  downloadTextFile
+  saveTextFile
 );
 
 /* TXT-DATEI IMPORTIEREN */
@@ -1299,6 +1489,7 @@ function showNext() {
 
   current = queue.shift();
   currentAttempts = 0;
+  currentHadError = false;
   checked = false;
 
   promptNow = getPrompt(current);
@@ -1480,6 +1671,11 @@ function checkAnswer() {
     correct++;
     checked = true;
 
+    if (currentHadError && !current.reviewed) {
+      current.reviewed = true;
+      queue.push(current);
+    }
+
     showFeedback(true,input,promptNow.answers);
 
     $("answerInput").readOnly = true;
@@ -1491,6 +1687,7 @@ function checkAnswer() {
 
   } else {
     wrong++;
+    currentHadError = true;
 
     if (currentAttempts >= maxAttempts) {
       checked = true;
@@ -1502,7 +1699,10 @@ function checkAnswer() {
       $("keyboardHint").textContent =
         "FALSCH! Enter = nächste Vokabel";
 
-      queue.push(current);
+      if (!current.reviewed) {
+        current.reviewed = true;
+        queue.push(current);
+      }
 
       $("answerInput").focus();
 
@@ -1517,7 +1717,9 @@ function checkAnswer() {
       $("answerInput").value = "";
 
       $("keyboardHint").textContent =
-        "Noch ein Versuch – Enter prüft erneut";
+        "Noch ein Versuch (Versuch " +
+        (currentAttempts + 1) + " von " + maxAttempts +
+        ") – Enter prüft erneut";
 
       $("answerInput").focus();
     }
@@ -1790,6 +1992,101 @@ function renderChart() {
     r.date
   ).join("  |  ");
 }
+
+const APP_VERSION = "v3";
+
+function closeHiddenMenu() {
+  $("hiddenMenu").classList.add("hidden");
+}
+
+$("versionButton").addEventListener("click",() => {
+  $("hiddenMenu").classList.remove("hidden");
+  $("closeHiddenMenu").focus();
+});
+
+$("closeHiddenMenu").addEventListener("click",closeHiddenMenu);
+
+$("hiddenMenu").addEventListener("click",event => {
+  if (event.target === $("hiddenMenu")) closeHiddenMenu();
+});
+
+document.addEventListener("keydown",event => {
+  if (event.key === "Escape") closeHiddenMenu();
+});
+
+$("menuVersion").textContent = APP_VERSION;
+
+$("updateAppBtn").addEventListener("click",async() => {
+  const button = $("updateAppBtn");
+  const status = $("updateStatus");
+  button.disabled = true;
+  status.textContent = "Suche nach einer neuen Version …";
+
+  try {
+    if (!("serviceWorker" in navigator)) {
+      throw new Error("Dieser Browser unterstützt keine Service Worker.");
+    }
+    if (location.protocol !== "https:" && location.hostname !== "localhost") {
+      throw new Error("Updates sind nur über HTTPS verfügbar.");
+    }
+
+    let registration = await navigator.serviceWorker.getRegistration();
+    let worker;
+    if (!registration) {
+      registration = await navigator.serviceWorker.register("./sw.js");
+      worker = registration.installing || registration.waiting;
+    } else {
+      let foundWorker = registration.installing || registration.waiting;
+      const onUpdateFound = () => {
+        foundWorker = registration.installing || foundWorker;
+      };
+      registration.addEventListener("updatefound",onUpdateFound);
+      try {
+        await registration.update();
+      } finally {
+        registration.removeEventListener("updatefound",onUpdateFound);
+      }
+      worker = registration.installing || registration.waiting || foundWorker;
+    }
+
+    if (!worker) {
+      status.textContent = "Du verwendest bereits die aktuelle Version (" +
+        APP_VERSION + ").";
+      return;
+    }
+
+    if (worker.state !== "activated") {
+      await new Promise((resolve,reject) => {
+        const timeout = setTimeout(() => {
+          worker.removeEventListener("statechange",onStateChange);
+          reject(new Error("Zeitüberschreitung beim Installieren des Updates."));
+        },30000);
+
+        function onStateChange() {
+          if (worker.state === "activated") {
+            clearTimeout(timeout);
+            worker.removeEventListener("statechange",onStateChange);
+            resolve();
+          } else if (worker.state === "redundant") {
+            clearTimeout(timeout);
+            worker.removeEventListener("statechange",onStateChange);
+            reject(new Error("Die neue Version konnte nicht installiert werden."));
+          }
+        }
+
+        worker.addEventListener("statechange",onStateChange);
+        onStateChange();
+      });
+    }
+
+    status.textContent = "Update installiert. Die App wird neu geladen …";
+    location.reload();
+  } catch (error) {
+    status.textContent = "Update fehlgeschlagen: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
 
 /* INITIALISIERUNG */
 
