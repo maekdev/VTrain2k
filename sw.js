@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "vtrain2k-cache-v3";
+const CACHE_NAME = "vtrain2k-cache-v4";
 
 const APP_FILES = [
   "./",
