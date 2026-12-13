@@ -586,14 +586,14 @@ footer {
        target="_blank" rel="noopener noreferrer">Quellcode &amp; Projekt</a>
   </div>
   <button class="header-version" id="versionButton" type="button"
-    title="Verstecktes Menü" aria-label="App-Menü öffnen">v4</button>
+    title="Verstecktes Menü" aria-label="App-Menü öffnen">v6</button>
 </header>
 
 <div id="hiddenMenu" class="hidden hidden-menu" role="dialog"
   aria-modal="true" aria-labelledby="hiddenMenuTitle">
   <div class="hidden-menu-card">
     <h2 id="hiddenMenuTitle" style="margin-top:0">VTrain2k – Menü</h2>
-    <p>Version <span id="menuVersion">v4</span></p>
+    <p>Version <span id="menuVersion">v6</span></p>
     <button id="updateAppBtn" type="button" style="width:100%">
       Update suchen und herunterladen
     </button>
@@ -602,6 +602,14 @@ footer {
        rel="noopener noreferrer" style="display:block;width:100%;padding:12px 17px;margin-top:11px;border-radius:10px;border:1px solid var(--border);background:var(--light);color:var(--navy);font-weight:700;text-align:center;text-decoration:none;font:inherit">
       📚 Unregelmäßige Verben öffnen
     </a>
+    <button id="clearCacheBtn" type="button"
+      style="width:100%;margin-top:11px;background:#fff;color:var(--navy);border:1px solid var(--border)">
+      🧹 Application-Cache löschen
+    </button>
+    <button id="deleteDataBtn" type="button"
+      style="width:100%;margin-top:11px;background:#fff;color:var(--red);border:1px solid #e8c1c1">
+      🗑 Alle Vokabeldateien löschen
+    </button>
     <button class="secondary" id="closeHiddenMenu" type="button"
       style="width:100%;margin-top:11px">Schließen</button>
   </div>
@@ -1997,7 +2005,7 @@ function renderChart() {
   ).join("  |  ");
 }
 
-const APP_VERSION = "v4";
+const APP_VERSION = "v6";
 
 function closeHiddenMenu() {
   $("hiddenMenu").classList.add("hidden");
@@ -2019,6 +2027,72 @@ document.addEventListener("keydown",event => {
 });
 
 $("menuVersion").textContent = APP_VERSION;
+
+/* APPLICATION-CACHE LÖSCHEN – löscht nur Service-Worker-Caches */
+
+$("clearCacheBtn").addEventListener("click",async() => {
+  const button = $("clearCacheBtn");
+
+  const confirmed = confirm(
+    "Wirklich alle Application-Caches löschen? Die historischen Vokabeldateien bleiben erhalten."
+  );
+
+  if (!confirmed) return;
+
+  button.disabled = true;
+
+  const status = $("updateStatus");
+  status.textContent = "Application-Cache wird geleert …";
+
+  try {
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(key => caches.delete(key)));
+    }
+
+    status.textContent = "Application-Cache gelöscht. Die App wird neu geladen …";
+
+    setTimeout(() => location.reload(),600);
+  } catch (error) {
+    status.textContent = "Application-Cache fehlgeschlagen: " + error.message;
+    button.disabled = false;
+  }
+});
+
+/* ALLE VOKABELDATEIEN LÖSCHEN – löscht alle historischen Listen */
+
+$("deleteDataBtn").addEventListener("click",async() => {
+  const button = $("deleteDataBtn");
+
+  const confirmed = confirm(
+    "Wirklich alle Vokabeldateien löschen? Dies betrifft alle gespeicherten Listen (inkl. Fortschritt und Historie). Diese Aktion kann nicht rückgängig gemacht werden."
+  );
+
+  if (!confirmed) return;
+
+  button.disabled = true;
+
+  const status = $("updateStatus");
+  status.textContent = "Vokabeldateien werden gelöscht …";
+
+  try {
+    try {
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith("vtrain2k")) keys.push(key);
+      }
+      keys.forEach(key => localStorage.removeItem(key));
+    } catch(e) {}
+
+    status.textContent = "Alle Vokabeldateien gelöscht. Die App wird neu geladen …";
+
+    setTimeout(() => location.reload(),600);
+  } catch (error) {
+    status.textContent = "Löschen fehlgeschlagen: " + error.message;
+    button.disabled = false;
+  }
+});
 
 $("updateAppBtn").addEventListener("click",async() => {
   const button = $("updateAppBtn");
